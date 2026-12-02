@@ -1,0 +1,16 @@
+/*
+USE CASE: Malware / suspicious process indicators
+DATA: Sysmon Event ID 1 or endpoint process telemetry.
+PURPOSE: Hunt for suspicious execution paths and commonly abused utilities.
+NOTE: These are behavioral clues, not definitive malware signatures.
+*/
+
+index=endpoint sourcetype="XmlWinEventLog:Microsoft-Windows-Sysmon/Operational" EventCode=1
+| eval image=lower(coalesce(Image, ProcessName, process_name))
+| eval cmd=lower(coalesce(CommandLine, Process_Command_Line))
+| where match(image, "(\\\\users\\\\public\\\\|\\\\appdata\\\\local\\\\temp\\\\|\\\\downloads\\\\)")
+    OR match(image, "(\\\\wscript\\.exe$|\\\\cscript\\.exe$|\\\\mshta\\.exe$|\\\\rundll32\\.exe$|\\\\regsvr32\\.exe$|\\\\bitsadmin\\.exe$)")
+    OR match(cmd, "(?i)( -enc\\b|http[s]?://|\\\\\\\\\\\\\\\\)")
+| table _time Computer User ParentImage Image CommandLine Hashes ProcessGuid
+| convert ctime(_time)
+| sort - _time

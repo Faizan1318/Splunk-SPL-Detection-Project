@@ -1,0 +1,14 @@
+/*
+USE CASE: Brute-force login detection
+DATA: Windows Security logs (example EventCode 4625)
+TUNE: Replace index/sourcetype and field names for your environment.
+*/
+
+index=windows sourcetype="XmlWinEventLog:Security" EventCode=4625
+| eval source_ip=coalesce(IpAddress, Source_Network_Address, src_ip, src)
+| eval user=coalesce(TargetUserName, Account_Name, user)
+| where isnotnull(source_ip) AND source_ip!="-"
+| stats count as failed_attempts dc(user) as targeted_users values(user) as users values(Computer) as target_hosts min(_time) as first_seen max(_time) as last_seen by source_ip
+| where failed_attempts >= 10
+| convert ctime(first_seen) ctime(last_seen)
+| sort - failed_attempts

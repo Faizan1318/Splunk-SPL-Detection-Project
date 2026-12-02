@@ -1,0 +1,15 @@
+/*
+USE CASE: Suspicious PowerShell activity
+DATA: Sysmon Event ID 1 or process-creation telemetry.
+PATTERNS: Encoded commands, hidden window, download cradles, and bypass flags.
+CAUTION: Administrators and automation may legitimately use some of these options.
+*/
+
+index=endpoint (sourcetype="XmlWinEventLog:Microsoft-Windows-Sysmon/Operational" OR sourcetype="WinEventLog:Microsoft-Windows-Sysmon/Operational") EventCode=1
+| eval process=lower(coalesce(Image, ProcessName, process_name))
+| eval cmd=lower(coalesce(CommandLine, Process_Command_Line, process))
+| where like(process, "%\\powershell.exe") OR like(process, "%\\pwsh.exe")
+| where match(cmd, "(?i)(-enc(odedcommand)?\\b|-w hidden\\b|-windowstyle hidden\\b|-executionpolicy bypass\\b|downloadstring|invoke-expression|\\biex\\b|frombase64string)")
+| table _time Computer User ParentImage Image CommandLine ProcessGuid
+| convert ctime(_time)
+| sort - _time

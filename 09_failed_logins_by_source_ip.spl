@@ -1,0 +1,13 @@
+/*
+USE CASE: Failed login analysis by source IP
+DATA: Windows Security EventCode 4625 or authentication logs.
+PURPOSE: Rank source IPs, targeted users, and affected hosts for triage.
+*/
+
+index=windows sourcetype="XmlWinEventLog:Security" EventCode=4625
+| eval source_ip=coalesce(IpAddress, Source_Network_Address, src_ip, src)
+| eval user=coalesce(TargetUserName, Account_Name, user)
+| where isnotnull(source_ip) AND source_ip!="-"
+| stats count as failed_logins dc(user) as unique_users values(user) as users dc(Computer) as affected_hosts values(Computer) as hostnames min(_time) as first_seen max(_time) as last_seen by source_ip
+| convert ctime(first_seen) ctime(last_seen)
+| sort - failed_logins

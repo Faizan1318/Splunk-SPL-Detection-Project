@@ -1,0 +1,18 @@
+/*
+USE CASE: Successful login after repeated failures
+IDEA: Identify a user/source pair with several failures followed by a success.
+DATA: Windows Security logs: 4625 = failed logon, 4624 = successful logon.
+NOTE: This is a correlation lead; validate logon type, host, and event ordering.
+*/
+
+index=windows sourcetype="XmlWinEventLog:Security" (EventCode=4624 OR EventCode=4625)
+| eval user=coalesce(TargetUserName, Account_Name, user)
+| eval source_ip=coalesce(IpAddress, Source_Network_Address, src_ip, src)
+| eval outcome=case(EventCode=4625, "failure", EventCode=4624, "success")
+| where isnotnull(user)
+| sort 0 user source_ip _time
+| streamstats count(eval(outcome="failure")) as failures_before by user source_ip
+| where outcome="success" AND failures_before >= 5
+| table _time user source_ip Computer failures_before LogonType AuthenticationPackageName
+| convert ctime(_time)
+| sort - _time

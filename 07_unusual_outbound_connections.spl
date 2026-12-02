@@ -1,0 +1,18 @@
+/*
+USE CASE: Unusual outbound network connections
+DATA: Sysmon Event ID 3 or network telemetry.
+PURPOSE: Surface rare external destinations and uncommon destination ports.
+TUNE: Exclude approved proxies, DNS resolvers, update services, and known business apps.
+*/
+
+index=endpoint sourcetype="XmlWinEventLog:Microsoft-Windows-Sysmon/Operational" EventCode=3
+| eval dest_ip=coalesce(DestinationIp, dest_ip, dest)
+| eval dest_port=coalesce(DestinationPort, dest_port)
+| eval process=coalesce(Image, ProcessName, process_name)
+| where isnotnull(dest_ip)
+| where NOT cidrmatch("10.0.0.0/8", dest_ip)
+    AND NOT cidrmatch("172.16.0.0/12", dest_ip)
+    AND NOT cidrmatch("192.168.0.0/16", dest_ip)
+| stats count as connections dc(Computer) as source_hosts values(Computer) as hosts values(process) as processes values(dest_port) as destination_ports by dest_ip
+| where connections <= 5 OR mvcount(destination_ports) > 3
+| sort - connections
